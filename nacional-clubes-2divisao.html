@@ -240,10 +240,13 @@
 <div class="card" id="cardInsercao" style="display:none;">
   <h3>Inserir resultados de série</h3>
 
+  <button class="btn secondary" id="btnManual" style="margin-bottom:10px;" onclick="alternarManual()">Preencher manualmente</button>
+  <div id="painelManual" style="display:none;">
   <button class="btn secondary" style="margin-bottom:10px;" onclick="publicarNoFirestore(genero).then(()=>alert('Dados publicados para todos os dispositivos.'))">Publicar dados atuais (uso manual/inicial)</button>
   <button class="btn secondary" style="margin-bottom:10px; border-color:#e74c3c; color:#e74c3c;" onclick="limparDadosTeste()">Limpar tempos/validações de teste</button>
   <div class="prova-select" id="provaSelect"></div>
   <div id="serieForm"></div>
+  </div>
 
   <div id="painelImportar" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--line);">
     <h3 style="font-size:15px;">Importar resultados</h3>
@@ -251,10 +254,24 @@
     <textarea id="importTxt" placeholder='[{"p":6,"g":"M","r":[...]}]' style="width:100%; min-height:90px; background:var(--bg1); border:1px solid var(--line); color:var(--text); padding:10px; border-radius:8px; font-family:monospace; font-size:12px;"></textarea>
     <label style="display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; color:var(--text-dim);"><input type="checkbox" id="importAuto" checked> Publicar automaticamente as mensagens e os resumos de sessão</label>
     <div style="display:flex; gap:8px; margin-top:8px;">
-      <button class="btn" onclick="importarResultados()">Importar resultados</button>
-      <button class="btn secondary" onclick="document.getElementById('importTxt').value=''; document.getElementById('importRel').textContent=''">Limpar</button>
+      <button class="btn" onclick="prepararImportacao()">Rever e importar</button>
+      <button class="btn secondary" onclick="limparImportacao()">Limpar</button>
     </div>
+    <div id="importPreview" style="margin-top:10px;"></div>
     <pre id="importRel" class="small" style="white-space:pre-wrap; margin-top:8px;"></pre>
+  </div>
+
+  <button class="btn secondary" id="btnDSQ" style="margin-top:16px;" onclick="alternarDSQ()">Desclassificações</button>
+  <div id="painelDSQ" style="display:none; margin-top:10px; padding-top:12px; border-top:1px solid var(--line);">
+    <h3 style="font-size:15px;">Desclassificações</h3>
+    <p class="small">Escolhe o género e a prova, marca quem foi desclassificado e aplica. A prova é reaberta, recalculada e validada de novo. Para repor um clube, desmarca e escreve o tempo (ex: 2289).</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+      <select id="dsqGen" onchange="dsqPreencherProvas()" style="background:var(--bg1); border:1px solid var(--line); color:var(--text); padding:8px; border-radius:6px;"><option value="feminino">Feminino</option><option value="masculino">Masculino</option></select>
+      <select id="dsqProva" onchange="dsqMostrar()" style="background:var(--bg1); border:1px solid var(--line); color:var(--text); padding:8px; border-radius:6px; flex:1; min-width:180px;"></select>
+    </div>
+    <div id="dsqLista"></div>
+    <div style="display:flex; gap:8px; margin-top:8px;"><button class="btn" onclick="dsqAplicar()">Aplicar alterações</button></div>
+    <pre id="dsqRel" class="small" style="white-space:pre-wrap; margin-top:8px;"></pre>
   </div>
 
   <div id="painelCandidatas" style="display:none; margin-top:16px; padding-top:16px; border-top:1px solid var(--line);">
@@ -1710,6 +1727,128 @@ async function importarResultados(){
   renderTudo();
   rel.textContent = linhas.join('\n') || 'Nada para importar.';
 }
+
+
+// ---------- INTERFACE DE ADMIN: manual escondido, pré-visualização da importação, desclassificações ----------
+function alternarManual(){
+  const p=document.getElementById('painelManual'); const v=p.style.display==='none';
+  p.style.display=v?'block':'none';
+  document.getElementById('btnManual').textContent=v?'Esconder preenchimento manual':'Preencher manualmente';
+}
+function alternarDSQ(){
+  const p=document.getElementById('painelDSQ'); const v=p.style.display==='none';
+  p.style.display=v?'block':'none';
+  document.getElementById('btnDSQ').textContent=v?'Fechar desclassificações':'Desclassificações';
+  if(v) dsqPreencherProvas();
+}
+function limparImportacao(){
+  document.getElementById('importTxt').value='';
+  document.getElementById('importRel').textContent='';
+  document.getElementById('importPreview').innerHTML='';
+}
+function _esc(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function _fmtDig(dig){
+  if(!dig) return '';
+  const t=String(dig); const cc=t.slice(-2), ss=t.slice(-4,-2).padStart(2,'0'), mm=t.slice(0,-4);
+  return (mm?mm+':':'')+(mm?ss:String(+ss))+'.'+cc;
+}
+function prepararImportacao(){
+  if(!souAdmin){ alert('Precisas de ter sessão iniciada.'); return; }
+  const rel=document.getElementById('importRel'), pv=document.getElementById('importPreview');
+  rel.textContent=''; pv.innerHTML='';
+  let itens;
+  try{ itens=JSON.parse(document.getElementById('importTxt').value.trim()); if(!Array.isArray(itens)||!itens.length) throw new Error('formato'); }
+  catch(e){ rel.textContent='Código inválido: não consegui ler. Cola o código completo, incluindo [ e ].'; return; }
+  let html='<div style="border:1px solid var(--line); border-radius:8px; padding:10px; background:var(--bg1);"><b>Confirma antes de importar</b><div style="margin-top:6px;">';
+  let nOk=0;
+  itens.forEach((it,idx)=>{
+    const g=it.g==='M'?'masculino':'feminino', d=DATA[g], prova=d.provas.find(p=>p.id==='p'+it.p);
+    const rs=it.r||[];
+    if(!prova){ html+=`<div style="color:#e74c3c;">✗ Prova ${_esc(it.p)} (${g}): não encontrada.</div>`; return; }
+    const erros=[], avisos=[];
+    const vistos=new Set();
+    rs.forEach(r=>{
+      if(!prova.inscricoes.find(i=>i.clube===r[0])) erros.push(`clube desconhecido "${r[0]}"`);
+      if(vistos.has(r[0])) erros.push(`clube repetido "${r[0]}"`); vistos.add(r[0]);
+      if(!r[3] && (!r[2] || parseTempo(r[2])==null)) erros.push(`tempo inválido em ${r[0]}`);
+    });
+    if(rs.length!==prova.inscricoes.length) avisos.push(`${rs.length} clubes (esperados ${prova.inscricoes.length})`);
+    const dsqs=rs.filter(r=>r[3]).map(r=>r[0]);
+    const venc=rs.filter(r=>!r[3]&&r[2]).sort((a,b)=>parseTempo(a[2])-parseTempo(b[2]))[0];
+    let linha=`Prova ${it.p} (${g}) ${_esc(prova.nome)} — ${rs.length} clubes`;
+    if(venc) linha+=`, 1.º ${_esc(venc[0])} ${_fmtDig(venc[2])}`;
+    linha+= dsqs.length?`, <b>DSQ: ${_esc(dsqs.join(', '))}</b>`:', sem DSQ';
+    if(erros.length){ html+=`<div style="color:#e74c3c;">✗ ${linha}<br>&nbsp;&nbsp;${_esc(erros.join('; '))} — não será importada.</div>`; return; }
+    html+=`<div>${avisos.length?'⚠':'✓'} ${linha}${avisos.length?'<br>&nbsp;&nbsp;<span style="color:#e67e22;">'+_esc(avisos.join('; '))+'</span>':''}`;
+    if(prova.validado) html+=`<br>&nbsp;&nbsp;<label><input type="checkbox" class="impSubst" data-g="${g}" data-p="${prova.id}"> já validada — substituir pelos novos dados</label>`;
+    html+='</div>'; nOk++;
+  });
+  html+='</div><div style="display:flex; gap:8px; margin-top:10px;"><button class="btn" onclick="confirmarImportacao()">Confirmar importação</button><button class="btn secondary" onclick="document.getElementById(\'importPreview\').innerHTML=\'\'">Cancelar</button></div></div>';
+  pv.innerHTML=html;
+}
+async function confirmarImportacao(){
+  document.querySelectorAll('#importPreview .impSubst:checked').forEach(cb=>{
+    const p=DATA[cb.dataset.g].provas.find(x=>x.id===cb.dataset.p);
+    if(p){ p.validado=false; p.validadoEm=null; }
+  });
+  document.getElementById('importPreview').innerHTML='';
+  await importarResultados();
+  const txt=document.getElementById('importRel').textContent;
+  if(txt && !/✗|Código inválido/.test(txt)) document.getElementById('importTxt').value='';
+}
+
+function dsqPreencherProvas(){
+  const g=document.getElementById('dsqGen').value, sel=document.getElementById('dsqProva');
+  const ps=DATA[g].provas.filter(p=>p.validado);
+  const html=ps.length? ps.map(p=>`<option value="${p.id}">${p.id.slice(1)} · ${_esc(p.nome)}</option>`).join('') : '<option value="">(nenhuma prova validada)</option>';
+  if(sel.dataset.g===g && sel.innerHTML===html) return;
+  const ant=sel.value; sel.innerHTML=html; sel.dataset.g=g;
+  if(ant && ps.some(p=>p.id===ant)) sel.value=ant;
+  dsqMostrar();
+}
+function _dsqLinhas(prova){
+  const out=[]; SERIES.forEach(sk=>(prova.series[sk]||[]).forEach(r=>out.push(r)));
+  return out.sort((a,b)=>(a.desclassificado?1:0)-(b.desclassificado?1:0) || (a.tempo||9e9)-(b.tempo||9e9));
+}
+function dsqMostrar(){
+  const g=document.getElementById('dsqGen').value, id=document.getElementById('dsqProva').value, box=document.getElementById('dsqLista');
+  const prova=DATA[g].provas.find(p=>p.id===id);
+  if(!prova){ box.innerHTML=''; return; }
+  box.innerHTML='<table style="width:100%; font-size:13px; border-collapse:collapse;">'+_dsqLinhas(prova).map((r,i)=>
+    `<tr style="border-bottom:1px solid var(--line);"><td style="padding:4px;"><input type="checkbox" id="dsqC${i}" ${r.desclassificado?'checked':''}></td>`+
+    `<td style="padding:4px;">${_esc(r.clube)}</td><td style="padding:4px; color:var(--text-dim);">${_esc(r.nadador||'')}</td>`+
+    `<td style="padding:4px; text-align:right;">${r.desclassificado?`DSQ <input id="dsqT${i}" placeholder="repor tempo" style="width:90px; background:var(--bg1); border:1px solid var(--line); color:var(--text); padding:3px; border-radius:4px;">`:_fmtDig(r.tempoRaw)}</td></tr>`).join('')+'</table>';
+}
+function dsqAplicar(){
+  if(!souAdmin){ alert('Precisas de ter sessão iniciada.'); return; }
+  const g=document.getElementById('dsqGen').value, id=document.getElementById('dsqProva').value, rel=document.getElementById('dsqRel');
+  const prova=DATA[g].provas.find(p=>p.id===id);
+  if(!prova){ rel.textContent='Escolhe uma prova.'; return; }
+  const linhas=_dsqLinhas(prova), mud=[];
+  for(let i=0;i<linhas.length;i++){
+    const r=linhas[i], marcado=document.getElementById('dsqC'+i).checked;
+    if(marcado && !r.desclassificado) mud.push({r,dq:true});
+    if(!marcado && r.desclassificado){
+      const dig=(document.getElementById('dsqT'+i)?.value||'').replace(/\D/g,'');
+      if(!dig || parseTempo(dig)==null){ rel.textContent=`Para repor ${r.clube} escreve o tempo (ex: 2289 ou 10473).`; return; }
+      mud.push({r,dq:false,dig});
+    }
+  }
+  if(!mud.length){ rel.textContent='Sem alterações.'; return; }
+  mud.forEach(m=>{
+    if(m.dq){ m.r.desclassificado=true; m.r.tempoRaw=''; m.r.tempo=null; }
+    else { m.r.desclassificado=false; m.r.tempoRaw=m.dig; m.r.tempo=parseTempo(m.dig); }
+  });
+  document.querySelector('#genToggle button[data-g="'+g+'"]').click();
+  provaSelecionada=prova.id;
+  prova.validado=false; prova.validadoEm=null;
+  validarProva();
+  renderTudo();
+  rel.textContent=`✓ ${prova.nome} (${g}): `+mud.map(m=>m.dq?`${m.r.clube} desclassificado`:`${m.r.clube} reposto com ${_fmtDig(m.dig)}`).join('; ')+'. Prova revalidada e publicada.';
+  dsqMostrar();
+}
+const _renderTudoOrig=renderTudo;
+renderTudo=function(){ _renderTudoOrig.apply(this,arguments); try{ dsqPreencherProvas(); }catch(e){} };
 
 // ---------- TOGGLE GÉNERO ----------
 document.getElementById("genToggle").addEventListener("click",e=>{
