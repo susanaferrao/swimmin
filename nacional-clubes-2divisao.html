@@ -168,6 +168,9 @@
     .card{border-radius:24px !important;}
     .btn, .btn.secondary{padding:10px 20px;}
   }
+.pilDot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle;}
+.pil{border:none;color:#fff;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;margin:0 6px 6px 0;font-family:inherit;}
+.pil.s0{background:#e67e22;cursor:default;} .pil.s1{background:#27ae60;cursor:pointer;} .pil.s2{background:#0090e0;cursor:pointer;}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -239,6 +242,15 @@
 
 <div class="card" id="cardInsercao" style="display:none;">
   <h3>Inserir resultados de série</h3>
+
+  <div id="painelEstadoProvas" style="margin:8px 0 14px;">
+    <div class="small" style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:8px; color:var(--text-dim);">
+      <span><i class="pilDot" style="background:#e67e22"></i> sem dados</span>
+      <span><i class="pilDot" style="background:#27ae60"></i> provisório (fotos) — toca para marcar oficial</span>
+      <span><i class="pilDot" style="background:#0090e0"></i> oficial — toca para voltar a provisório</span>
+    </div>
+    <div id="estadoProvasLista"></div>
+  </div>
 
   <button class="btn secondary" id="btnManual" style="margin-bottom:10px;" onclick="alternarManual()">Preencher manualmente</button>
   <div id="painelManual" style="display:none;">
@@ -391,6 +403,7 @@ function ligarSincronizacao(){
         firestorePronto[g] = true; // documento ainda não existe — usa os dados locais como ponto de partida
       }
       document.getElementById('statusSync').textContent = 'sincronizado';
+      try{ renderPainelProvas(); }catch(e){}
       if(g === genero) renderTudo();
     }, err=>{
       document.getElementById('statusSync').textContent = 'sem ligação';
@@ -1702,6 +1715,7 @@ async function importarResultados(){
       });
       const semResultado = prova.inscricoes.filter(i=>!(it.r||[]).some(r=>r[0]===i.clube)).map(i=>i.clube);
       prova.series = series;
+      prova.oficial = false;
       if(RASCUNHOS[prova.id]) delete RASCUNHOS[prova.id];
       validarProva();
       acumMsgs[g].push(...CANDIDATAS_MENSAGENS);
@@ -1848,7 +1862,32 @@ function dsqAplicar(){
   dsqMostrar();
 }
 const _renderTudoOrig=renderTudo;
-renderTudo=function(){ _renderTudoOrig.apply(this,arguments); try{ dsqPreencherProvas(); }catch(e){} };
+renderTudo=function(){ _renderTudoOrig.apply(this,arguments); try{ dsqPreencherProvas(); }catch(e){} try{ renderPainelProvas(); }catch(e){} };
+
+
+// ---------- PAINEL DE ESTADO DAS PROVAS (admin) ----------
+function _estadoProva(p){ return !p.validado ? 0 : (p.oficial ? 2 : 1); }
+function renderPainelProvas(){
+  const box=document.getElementById('estadoProvasLista'); if(!box) return;
+  const todas=[];
+  ['feminino','masculino'].forEach(g=>DATA[g].provas.forEach(p=>todas.push({g,p})));
+  const sessoes={};
+  todas.forEach(x=>{ (sessoes[x.p.sessao]=sessoes[x.p.sessao]||[]).push(x); });
+  const n=x=>parseInt(x.p.id.slice(1));
+  box.innerHTML=Object.keys(sessoes).sort((a,b)=>a-b).map(k=>{
+    const lista=sessoes[k].sort((a,b)=>n(a)-n(b));
+    return `<div style="margin-bottom:6px;"><div class="small" style="font-weight:700; margin-bottom:4px;">Sessão ${k}</div>`+
+      lista.map(x=>`<button class="pil s${_estadoProva(x.p)}" data-g="${x.g}" data-p="${x.p.id}" title="${x.g}">${n(x)} · ${x.g==='feminino'?'F':'M'} ${_esc(x.p.nome)}</button>`).join('')+'</div>';
+  }).join('');
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('.pil'); if(!b||!souAdmin) return;
+  const g=b.dataset.g, p=DATA[g].provas.find(x=>x.id===b.dataset.p);
+  if(!p||!p.validado) return;
+  p.oficial=!p.oficial;
+  renderPainelProvas();
+  publicarNoFirestore(g);
+});
 
 // ---------- TOGGLE GÉNERO ----------
 document.getElementById("genToggle").addEventListener("click",e=>{
