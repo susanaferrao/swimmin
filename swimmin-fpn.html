@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SwimMin FPN</title>
+<title>SwimMin</title>
 <meta name="theme-color" content="#f2f5f4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,7 +20,7 @@ var NACIONAL_CLUBES_DESBLOQUEADO = true;
 <script>
 (function() {
   var manifest = {
-    "name": "SwimMin FPN",
+    "name": "SwimMin",
     "short_name": "SwimMin",
     "description": "Mínimos FPN de natação",
     "start_url": ".",
@@ -12882,7 +12882,7 @@ function exportarNadador() {
       navigator.share({
         files: [fileShare],
         title: 'SwimMin — ' + (data.nome || 'Nadador'),
-        text: 'Os meus tempos SwimMin FPN'
+        text: 'Os meus tempos SwimMin'
       }).catch(function(err) {
         if (err.name !== 'AbortError') _downloadSwimmin(blobDown, fileName);
       });
@@ -12894,7 +12894,7 @@ function exportarNadador() {
       setTimeout(function() {
         navigator.share({
           title: 'SwimMin — ' + (data.nome || 'Nadador'),
-          text: 'Os meus tempos SwimMin FPN — o ficheiro foi guardado nos Downloads.'
+          text: 'Os meus tempos SwimMin — o ficheiro foi guardado nos Downloads.'
         }).catch(function(){});
       }, 600);
     }
@@ -14414,7 +14414,7 @@ function showPrivacyPolicy(fromConsent) {
     '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;">'+
       '<div>'+
         '<div style="font-size:20px;font-weight:700;color:'+textColor+';">Política de Privacidade</div>'+
-        '<div style="font-size:12px;color:'+mutedColor+';margin-top:4px;">SwimMin FPN · Atualizada em junho de 2025</div>'+
+        '<div style="font-size:12px;color:'+mutedColor+';margin-top:4px;">SwimMin · Atualizada em junho de 2025</div>'+
       '</div>'+
       '<button onclick="closePrivacyPolicy()" style="background:rgba(128,128,128,0.15);border:none;border-radius:50%;width:32px;height:32px;cursor:pointer;font-size:18px;color:'+textColor+';display:flex;align-items:center;justify-content:center;">×</button>'+
     '</div>'+
