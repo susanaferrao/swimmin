@@ -15,7 +15,7 @@
 <script>
 /* ===== NACIONAL DE CLUBES — INTERRUPTOR =====
    true = botões abrem as páginas. false = bloqueados (10 cliques seguidos num botão abrem-no, só para teste). */
-var NACIONAL_CLUBES_DESBLOQUEADO = false;
+var NACIONAL_CLUBES_DESBLOQUEADO = true;
 </script>
 <script>
 (function() {
@@ -2751,13 +2751,13 @@ document.addEventListener("click", function(e) {
 
   <!-- Nacional de Clubes 1.ª Divisão — SEM ligação por agora (data-nc="1" não tem destino). Quando houver página, adicionar '1' em DESTINOS no script. -->
   <div class="nc-wrap">
-    <a class="nc-btn" data-nc="1" role="button" tabindex="0"><span class="nc-btn-title">Nacional de Clubes<span class="nc-btn-div">1.ª Divisão</span></span><span class="nc-btn-sub" style="letter-spacing:1.2px;">Disponível hoje a partir das ~19h</span></a>
+    <a class="nc-btn" data-nc="1" role="button" tabindex="0"><span class="nc-btn-title">Nacional de Clubes<span class="nc-btn-div">1.ª Divisão</span></span><span class="nc-btn-sub" style="letter-spacing:1.2px;">Classificações em direto de 19 a 20 de dezembro</span></a>
   </div>
 
   <!-- Botões Resultados — visíveis durante as provas; depois de terminar, passar para "Resultados de Competições Anteriores" e remover daqui -->
   <div style="margin:0 0 14px 0;">
     <a href="https://live.swimrankings.net/11047/" target="_blank" rel="noopener noreferrer"
-       style="display:flex;align-items:center;justify-content:center;min-height:74px;box-sizing:border-box;background:linear-gradient(135deg,#ff8c00,#e65c00);color:#fff;font-family:'DM Sans',sans-serif;font-weight:700;font-size:12.5px;line-height:1.35;letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:10px 18px;border-radius:19px;box-shadow:0 4px 16px rgba(230,92,0,0.35);cursor:pointer;text-align:center;margin-bottom:8px;">
+       style="display:flex;align-items:center;justify-content:center;min-height:74px;box-sizing:border-box;background:linear-gradient(135deg,#ff8c00,#e65c00);color:#fff;font-family:'DM Sans',sans-serif;font-weight:700;font-size:12.5px;line-height:1.35;letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:10px 18px;border-radius:999px;box-shadow:0 4px 16px rgba(230,92,0,0.35);cursor:pointer;text-align:center;margin-bottom:8px;">
       RESULTADOS · Nacional Jun/Sen PC
     </a>
   </div>
