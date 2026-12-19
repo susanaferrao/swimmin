@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Nacional de Clubes — SwimMin</title>
+<title>Nacional de Clubes 1.ª Divisão — SwimMin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- Google tag (gtag.js) -->
@@ -88,6 +88,8 @@
     border:none; background:transparent; color:var(--text-dim); padding:10px 24px;
     font-family:'Bebas Neue',sans-serif; font-size:16px; letter-spacing:1px; border-radius:8px; cursor:pointer;
   }
+  #genToggle button{padding:8px 12px; font-size:13px;}
+  table.tmc td, table.tmc th{padding:6px 4px;}
   .toggle button.active{background:var(--accent); color:#001f3a;}
   .card{
     background:var(--card); backdrop-filter:blur(28px) saturate(160%); -webkit-backdrop-filter:blur(28px) saturate(160%);
@@ -180,8 +182,8 @@
 
 <a href="index.html" class="voltar-app">&larr; SwimMin</a>
 
-<div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-  <h1 style="margin:0; user-select:none; cursor:default;" onclick="contarCliqueTitulo()">Nacional de Clubes</h1>
+<div style="display:flex; align-items:center; justify-content:space-between; gap:6px 10px; flex-wrap:wrap;">
+  <h1 style="margin:0; font-size:22px; line-height:1.2; user-select:none; cursor:default;" onclick="contarCliqueTitulo()">Nacional de Clubes 1.ª Divisão</h1>
   <div style="display:flex; gap:8px; align-items:center;">
     <span id="statusSync" class="small" style="color:var(--text-dim);">a ligar…</span>
     <button id="btnAdmin" onclick="abrirLogin()" class="btn secondary" style="padding:4px 8px; font-size:10px; white-space:nowrap; display:none;"></button>
@@ -200,9 +202,12 @@
   <p id="loginErro" class="small" style="color:#e74c3c; margin-top:8px;"></p>
 </div>
 
-<div class="toggle" id="genToggle" style="margin-left:auto; margin-right:auto;">
+<div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; margin:12px 0 20px;">
+<div class="toggle" id="genToggle" style="margin:0;">
   <button data-g="feminino" class="active">Feminino</button>
   <button data-g="masculino">Masculino</button>
+</div>
+<select id="meuClubeSel" aria-label="O meu clube" onchange="escolherMeuClube(this.value)" style="appearance:none; -webkit-appearance:none; -moz-appearance:none; background-color:var(--bg1); background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236a8fa0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E&quot;); background-repeat:no-repeat; background-position:right 12px center; background-size:12px 8px; padding-right:32px; border:1px solid var(--line); color:var(--text); padding:8px 12px; border-radius:999px; font-size:13px; font-weight:600; max-width:130px; cursor:pointer;"><option value="">O meu clube</option></select>
 </div>
 
 <div class="card" id="cardNovidades" style="display:none; padding:8px 16px; align-items:center; gap:10px;">
@@ -236,6 +241,8 @@
   </div>
   <div class="legend" id="legend"></div>
 </div>
+
+<div class="card" id="cardMeuClube" style="display:none;"></div>
 
 <div class="card" id="detailPanel" style="display:none;"></div>
 
@@ -528,6 +535,7 @@ function classificacaoCorrente(prova){
 function calcularSeries(clubes, provas){
   // devolve por clube: array de {ordem, pontosAcumulados, posicaoGeral, tipo, ehPartida}
   const acumulado = {}; clubes.forEach(c=>acumulado[c]=0);
+  const contagemPos = {}; clubes.forEach(c=>contagemPos[c]={}); // para o desempate (nº de 1ºs, 2ºs, ...), igual ao da tabela
   const linhas = {}; clubes.forEach(c=>linhas[c]=[]);
   const provasOrdenadas = provas.slice().sort((a,b)=>a.ordem-b.ordem);
 
@@ -542,9 +550,10 @@ function calcularSeries(clubes, provas){
     clubes.forEach(c=>{
       const entry = lista.find(l=>l.clube===c);
       acumulado[c] += entry ? entry.pontos : 0;
+      if(entry && entry.posicao) contagemPos[c][entry.posicao] = (contagemPos[c][entry.posicao]||0) + 1;
     });
-    // 2. converte o acumulado, neste momento da prova, em CLASSIFICAÇÃO GERAL (1º = mais pontos)
-    const ranking = clubes.slice().sort((a,b)=>acumulado[b]-acumulado[a]);
+    // 2. converte o acumulado, neste momento da prova, em CLASSIFICAÇÃO GERAL (1º = mais pontos; empate = mais 1ºs, 2ºs, ...)
+    const ranking = ordenarComDesempate(clubes, acumulado, contagemPos);
     clubes.forEach(c=>{
       const posicaoGeral = ranking.indexOf(c)+1;
       linhas[c].push({ordem:prova.ordem, nome:prova.nome, sigla:prova.sigla, pontos:acumulado[c], posicaoGeral, tipo, ehPartida:false});
@@ -1658,7 +1667,7 @@ function renderTabelaClassificacao(){
       else if(emDespromocao) corBarra = '#e74c3c'; // despromoção
 
       return `
-      <tr style="${emDespromocao ? 'background:rgba(231,76,60,.08);' : ''}">
+      <tr style="${emDespromocao ? 'background:rgba(231,76,60,.08);' : ''}${c===MEU_CLUBE ? ' outline:2px solid var(--accent); outline-offset:-2px; background:rgba(0,196,204,.14);' : ''}">
         <td style="padding:0; width:5px;"><div title="${emDespromocao?'Zona de despromoção':(pos<=3?pos+'º lugar':'')}" style="width:5px; min-height:28px; height:100%; border-radius:4px; background:${corBarra};"></div></td>
         <td class="num">${pos}º</td>
         <td style="cursor:pointer;" onclick="showClube('${c}')">${LOGOS[c] ? `<img src="${LOGOS[c]}" style="width:22px;height:22px;object-fit:contain;vertical-align:middle;border-radius:4px;">` : ''}</td>
@@ -1674,10 +1683,211 @@ function renderTabelaClassificacao(){
       </tr>`;
     }).join("")}
   `;
+  try{ renderMeuClube(); }catch(e){ console.error('renderMeuClube',e); }
   // nota: PREV_RANKING já não é atualizado aqui — só é atualizado dentro de validarProva(),
   // exatamente no momento em que uma nova prova é validada. Assim a comparação da seta de
   // tendência não é "contaminada" por recálculos automáticos vindos da sincronização.
 }
+
+
+// ---------- O MEU CLUBE (opcional; não altera nada do resto da app) ----------
+let MEU_CLUBE = null;
+let CLUBE_COMPARAR = null;
+const NOME_CURTO = {"Clube Natação Maia":"Maia","Clube Náutico de Leiria":"Leiria","Condeixa Aqua Clube":"Condeixa","Clube Fluvial Portuense":"Fluvial","Ginásio Vila Real":"GCVR","Colégio Efanor":"Efanor","Louzan Natação":"Louzan","Naval do Funchal":"Naval","Vitória SC":"Vitória"};
+function _curto(c){ return NOME_CURTO[c]||c; }
+function _ehEstafeta(prova){ return /(^|\s)4\s*x/i.test(prova.nome||''); }
+function _corLinha(c){ const x=corDoClube(c); return (x==='#000000'||x==='#000') ? 'var(--text)' : x; }
+function _sinal(n){ return n>0?'+'+n:(n<0?'−'+Math.abs(n):'0'); }
+
+const ESTAF_D1 = {"feminino":{"p5":{"Benfica":{"n":["Alix Genevieve, PREDINE","Rita Barros, FRISCHKNECHT","Camila Rodrigues, REBELO","Camille Amelie, TISSANDIE"],"t":[["26.29","54.65"],["26.45","55.51"],["26.82","55.90"],["26.34","54.48"]],"tot":"3:40.54"},"Sporting":{"n":["Maria Ferreira, MOURA","Laura Espinola, BARBEITO","Margarida Ferreira, MOURA","Anna, FOMINA"],"t":[["27.56","56.85"],["26.68","55.08"],["27.00","57.11"],["25.89","53.66"]],"tot":"3:42.70"},"Algés":{"n":["Ema Jeronimo, CONCEICAO","Rafaela Gomes, AZEVEDO","Luana Cardoso, MAGALHAES","Sofia Monteiro, UVA"],"t":[["26.30","54.10"],["27.00","56.21"],["28.45","59.11"],["28.40","59.19"]],"tot":"3:48.61"},"Braga":{"n":["Ana Pinho, RODRIGUES","Ana Margarida, GUEDES","Diana Gomes, FREITAS","Maria Gomes, NEVES"],"t":[["27.08","56.23"],["27.35","57.67"],["28.14","58.31"],["26.92","56.44"]],"tot":"3:48.65"},"Naval do Funchal":{"n":["Zara Alejandra, ROJAS","Maria Luiza, PESSANHA","Vera Franca, JESUS","Giulia, RAMATELLI"],"t":[["26.62","55.65"],["27.95","57.53"],["29.01","1:01.05"],["27.43","56.13"]],"tot":"3:50.36"},"Condeixa Aqua Clube":{"n":["Joana Nunes, CARDEAL","Leonor Nunes, CARDEAL","Leonor Cioga, MOREIRA","Beatriz Nunes, CARDEAL"],"t":[["27.68","56.77"],["27.72","58.23"],["29.27","59.42"],["27.65","56.97"]],"tot":"3:51.39"},"Porto":{"n":["Eva Alexandra, COUTINHO","Angela Guillen, MARTINEZ","Angelica Maria, ANDRE","Beatriz Alves, AMBRUS"],"t":[["27.02","56.16"],["27.55","56.93"],["28.07","58.38"],["28.76","1:00.24"]],"tot":"3:51.71"},"Galitos":{"n":["Carolina Vizinho, CABRAL","Carolina Miranda, FERNANDES","Carolina Ratola, TAVEIRA","Zoe Pinho, NUNES"],"t":[["28.26","58.95"],["28.09","59.24"],["27.36","57.13"],["28.14","58.88"]],"tot":"3:54.20"},"Foca":{"n":["Ana Beatriz, VIEIRA","Isilda Raquel, GOMES","Mariana Fernandes, CUNHA","Francisca Soares, MARTINS"],"t":[["28.44","59.73"],["28.98","1:00.51"],["28.85","1:00.56"],["26.31","54.61"]],"tot":"3:55.41"},"Clube Fluvial Portuense":{"n":["Ana Carolina, NEVES","Uxia Romero, COSTA","Francisca Macedo, LOPES","Maria Luis, SA"],"t":[["27.66","58.73"],["28.64","1:00.45"],["28.76","59.88"],["28.59","59.82"]],"tot":"3:58.88"},"Louzan Natação":{"n":["Ines Jacinto, HENRIQUES","Dania Simoes, RODRIGUES","Laura Duarte, NEVES","Alana Costa, MATIAS"],"t":[["28.45","58.55"],["28.88","1:00.78"],["28.87","1:00.75"],["28.82","59.66"]],"tot":"3:59.74"},"Belenenses":{"n":["Madeline Olivia, SEXTON","Maria Jardim, FIDALGO","Luana Correia, RODRIGUES","Lidiana Correia, RODRIGUES"],"t":[["28.29","1:00.80"],["28.11","58.02"],["29.53","1:00.66"],["29.14","1:01.15"]],"tot":"4:00.63"},"Monte Maior":{"n":["Matilde Catroga, MARQUES","Maria Ornelas, ARMAS","Maria Ines, MONJARDINO","Margarida Sobral, PIMENTA"],"t":[["28.54","59.79"],["29.06","59.81"],["30.04","1:02.54"],["28.41","58.88"]],"tot":"4:01.02"},"Palmela":{"n":["Luisa Ponte, JORGE","Iris Pereira, CARRAO","Beatriz Alexandra, ROLIM","Carolina Sofia, MARTINS"],"t":[["28.69","1:00.01"],["28.00","59.58"],["29.30","1:01.27"],["29.10","1:00.35"]],"tot":"4:01.21"},"Colégio Efanor":{"n":["N'Hara Estevao, FERNANDES","Mariana Pacheco, CUNHA","Madalena Valente, MOREIRA","Catarina Castro, CASALINHO"],"t":[["28.44","1:00.07"],["26.87","56.07"],["29.73","1:03.07"],["30.10","1:03.34"]],"tot":"4:02.55"},"Ginásio Vila Real":{"n":["Maria Manuel, BRAZ","Leonor Carnide, SILVA","Leonor Santos, SILVA","Margarida Nunes, MAIO"],"t":[["28.41","59.48"],["28.62","59.69"],["28.86","1:00.94"],["29.41","1:03.65"]],"tot":"4:03.76"}},"p9":{"Benfica":{"n":["Camila Rodrigues, REBELO","Leonor Peso, PARENTE","Alix Genevieve, PREDINE","Camille Amelie, TISSANDIE"],"t":[["28.40","58.59"],["32.72","1:10.41"],["26.43","57.88"],["26.36","54.26"]],"tot":"4:01.14"},"Sporting":{"n":["Maria Ferreira, MOURA","Madalena Reis, CERDEIRA","Laura Espinola, BARBEITO","Anna, FOMINA"],"t":[["30.27","1:02.23"],["33.04","1:10.49"],["27.90","1:00.42"],["26.08","53.80"]],"tot":"4:06.94"},"Braga":{"n":["Maria Gomes, NEVES","Ana Pinho, RODRIGUES","Ana Margarida, GUEDES","Diana Gomes, FREITAS"],"t":[["30.45","1:02.31"],["30.26","1:06.19"],["27.68","1:00.50"],["28.24","58.13"]],"tot":"4:07.13"},"Algés":{"n":["Luana Cardoso, MAGALHAES","Claudia Ferreira, BORGES","Rafaela Gomes, AZEVEDO","Ema Jeronimo, CONCEICAO"],"t":[["29.99","1:02.10"],["33.94","1:11.09"],["28.31","1:01.98"],["26.28","54.76"]],"tot":"4:09.93"},"Naval do Funchal":{"n":["Maria Luiza, PESSANHA","Pauline, RINGUE","Zara Alejandra, ROJAS","Giulia, RAMATELLI"],"t":[["29.69","1:00.86"],["33.91","1:14.79"],["22.71","1:00.00"],["27.26","55.89"]],"tot":"4:11.54"},"Porto":{"n":["Matilde Brandao, CARVALHO","Eva Alexandra, COUTINHO","Angelica Maria, ANDRE","Angela Guillen, MARTINEZ"],"t":[["31.30","1:05.65"],["33.46","1:10.67"],["29.61","1:02.39"],["27.78","56.95"]],"tot":"4:15.66"},"Belenenses":{"n":["Luana Correia, RODRIGUES","Lidiana Correia, RODRIGUES","Maria Jardim, FIDALGO","Madeline Olivia, SEXTON"],"t":[["31.98","1:05.91"],["33.64","1:10.95"],["28.63","1:01.36"],["26.92","58.06"]],"tot":"4:16.28"},"Condeixa Aqua Clube":{"n":["Joana Nunes, CARDEAL","Maria Neto, SIMOES","Beatriz Nunes, CARDEAL","Leonor Nunes, CARDEAL"],"t":[["31.46","1:05.21"],["34.26","1:13.76"],["29.12","1:02.41"],["27.64","58.41"]],"tot":"4:19.79"},"Galitos":{"n":["Carolina Ratola, TAVEIRA","Lara Rodrigues, VASCONCELOS","Maria Carolina, ALMEIDA","Zoe Pinho, NUNES"],"t":[["29.77","1:01.46"],["35.23","1:17.25"],["28.75","1:02.79"],["28.28","58.87"]],"tot":"4:20.37"},"Colégio Efanor":{"n":["Catarina Castro, CASALINHO","N'Hara Estevao, FERNANDES","Mariana Pacheco, CUNHA","Madalena Valente, MOREIRA"],"t":[["32.21","1:06.77"],["33.95","1:13.81"],["27.35","59.59"],["29.68","1:02.35"]],"tot":"4:22.52"},"Monte Maior":{"n":["Maria Ines, MONJARDINO","Beatriz Silva, GOMES","Margarida Sobral, PIMENTA","Matilde Catroga, MARQUES"],"t":[["31.51","1:05.99"],["34.16","1:12.86"],["29.95","1:06.04"],["28.21","59.16"]],"tot":"4:24.05"},"Palmela":{"n":["Beatriz Alexandra, ROLIM","Rita Canas, BRITO","Carolina Sofia, MARTINS","Iris Pereira, CARRAO"],"t":[["32.06","1:06.56"],["34.96","1:13.79"],["30.01","1:04.87"],["28.33","59.71"]],"tot":"4:24.93"},"Foca":{"n":["Maria Joao, FERREIRA","Beatriz Ribeiro, CUNHA","Francisca Soares, MARTINS","Ana Beatriz, VIEIRA"],"t":[["32.73","1:07.27"],["35.51","1:17.45"],["28.98","1:02.27"],["27.89","58.12"]],"tot":"4:25.11"},"Louzan Natação":{"n":["Ines Jacinto, HENRIQUES","Angela Rodrigues, REBELO","Laura Duarte, NEVES","Dania Simoes, RODRIGUES"],"t":[["30.48","1:02.86"],["33.82","1:13.01"],["32.08","1:09.69"],["28.34","1:00.30"]],"tot":"4:25.86"},"Ginásio Vila Real":{"n":["Maria Silva, POETA","Maria Manuel, BRAZ","Leonor Carnide, SILVA","Leonor Santos, SILVA"],"t":[["32.66","1:08.18"],["33.37","1:12.66"],["30.00","1:05.41"],["28.68","1:00.56"]],"tot":"4:26.81"},"Clube Fluvial Portuense":{"n":["Polina, ZABELINA","Francisca Macedo, LOPES","Uxia Romero, COSTA","Ana Carolina, NEVES"],"t":[["33.06","1:09.65"],["34.68","1:15.35"],["30.06","1:06.87"],["27.36","58.13"]],"tot":"4:30.00"}}},"masculino":{"p5":{"Benfica":{"n":["Gustavo Carvalhais, RIBEIRO","Renato Ferreira, MIMOSO","Tomas Maia, JANUARIO","Diogo Matos, RIBEIRO"],"t":[["23.47","49.27"],["23.72","49.45"],["23.08","48.39"],["22.53","47.71"]],"tot":"3:14.82"},"Porto":{"n":["Guillaume Francois, GUTH","Alex Baptista, COELHO","Francisco Miguel, PEREIRA","Goncalo Carlos, AZEVEDO"],"t":[["22.89","47.82"],["23.54","50.54"],["23.36","49.47"],["22.34","47.21"]],"tot":"3:15.04"},"Algés":{"n":["Joao Esteves, PADRELA","Diogo Ramos, LEBRE","Vasco Alves, MORGADO","Rodrigo Miguel, REIS"],"t":[["23.59","49.60"],["23.27","48.79"],["23.00","48.30"],["23.43","48.86"]],"tot":"3:15.55"},"Sporting":{"n":["Alexandre, MORARI","Diogo Damasceno, REIS","Andre Miguel, RAMOS","Pedro Bethlem, TIGRE"],"t":[["23.70","50.26"],["23.87","50.63"],["23.97","50.18"],["22.43","48.36"]],"tot":"3:19.43"},"Louletano":{"n":["Jose Manuel, PRIEGO GUZMAN","Carlos, ORTIZ MARTINEZ","Alejandro, NAVARRO MARQUES","Fernando, ROLDAN CABEZA"],"t":[["23.53","49.88"],["24.16","51.15"],["23.42","50.00"],["23.14","48.98"]],"tot":"3:20.01"},"Clube Náutico de Leiria":{"n":["Henrique Martins, JOAQUIM","Francisco Ribeiro, VIEIRA","Duarte Cachulo, MARQUES","Rodolfo Junior, ALECRIM"],"t":[["24.29","50.18"],["23.24","49.65"],["24.33","50.80"],["24.64","50.28"]],"tot":"3:20.91"},"Vitória SC":{"n":["Miguel Reis, OLIVEIRA","Alexandre Ferreira, AMORIM","Daniel Batista, TAVARES","Joao Nogueira, COSTA"],"t":[["23.84","49.89"],["24.01","50.94"],["23.61","51.17"],["23.57","49.40"]],"tot":"3:21.40"},"Belenenses":{"n":["Bernardo Jorge, SIMOES","Tomas Augusto, REIS","Jesus Alberto, MEJIAS","David, ZIEMANN"],"t":[["24.92","51.39"],["24.07","50.24"],["24.18","50.83"],["23.05","49.08"]],"tot":"3:21.54"},"Famalicão":{"n":["Rodrigo Ferreira, PEREIRA","Francisco Araujo, SILVA","Luis Emanuel, VAZ","Gabriel Moreira, SANTOS"],"t":[["23.64","49.89"],["23.71","50.11"],["25.41","53.35"],["23.95","49.81"]],"tot":"3:23.16"},"Braga":{"n":["Matheus Costa, FAUSTINO","Afonso Silva, CERQUEIRA","Diogo Alexandre, OLIVEIRA","Filipe Manso, LARANJO"],"t":[["24.35","51.07"],["24.47","51.89"],["23.72","50.02"],["24.17","50.19"]],"tot":"3:23.17"},"Naval do Funchal":{"n":["Jean Louis, ROJAS","Pedro Miguel, PITA","Sergio Gomes, ABREU","Ivan, GIOVANNONI"],"t":[["24.11","52.10"],["23.43","49.60"],["24.51","51.75"],["24.79","51.25"]],"tot":"3:24.70"},"Galitos":{"n":["Diogo Miguel, SILVA","Tiago Lopes, BRANDAO","Nuno Miguel, ANJOS","Pedro Pereira, ALMEIDA"],"t":[["24.28","51.16"],["24.17","51.29"],["24.62","51.63"],["24.20","51.46"]],"tot":"3:25.54"},"Louzan Natação":{"n":["Ricardo Matias, SANTOS","Tomas Carvalho, SANTOS","Gabriel Jose, LOPES","Alexandre, DZYAKANAU"],"t":[["25.10","51.87"],["25.25","52.98"],["23.59","49.01"],["24.52","51.76"]],"tot":"3:25.62"},"Gesloures":{"n":["Andre Tavares, GRENHO","Daniel Alexandre, ASCENSO","Afonso Amaro, SANTOS","Joao Peres, COSTA"],"t":[["25.62","53.50"],["24.85","51.76"],["24.69","52.33"],["23.58","50.55"]],"tot":"3:28.14"},"Palmela":{"n":["Rodrigo Beja, LOPES","Rafael Lin, MONIZ","Andre Azevedo, BARAONA","Diogo Garcez, MATEUS"],"t":[["24.90","53.15"],["24.98","52.16"],["24.72","51.84"],["24.87","52.59"]],"tot":"3:29.74"},"Clube Natação Maia":{"n":["Francisco Manuel, ZENZA","Martim Cunha, MACEDO","Francisco Santiago, MARTINS","Miguel Almeida, BISPO"],"t":[["24.35","51.94"],["25.33","52.95"],["25.85","54.76"],["24.96","52.64"]],"tot":"3:32.29"}},"p9":{"Benfica":{"n":["Tomas Maia, JANUARIO","Carlos Daniel, NUNES","Diogo Matos, RIBEIRO","Gustavo Carvalhais, RIBEIRO"],"t":[["26.03","54.13"],["27.74","59.30"],["23.58","50.59"],["23.39","48.49"]],"tot":"3:32.51"},"Algés":{"n":["Henrique Gomes, SILVA","Joao Soares, CARNEIRO","Vasco Alves, MORGADO","Joao Esteves, PADRELA"],"t":[["25.59","53.50"],["28.03","59.84"],["23.76","50.76"],["22.73","48.65"]],"tot":"3:32.75"},"Porto":{"n":["Jules Cristian, DUTHU","Melaine Bernard, LAINE","Guillaume Francois, GUTH","Goncalo Carlos, AZEVEDO"],"t":[["26.54","54.59"],["27.79","59.56"],["24.03","51.68"],["23.34","48.20"]],"tot":"3:34.03"},"Vitória SC":{"n":["Miguel Reis, OLIVEIRA","Alexandre Ferreira, AMORIM","Joao Nogueira, COSTA","Pedro Moura, PEREIRA"],"t":[["25.91","53.59"],["27.27","59.26"],["24.10","53.33"],["23.55","51.16"]],"tot":"3:37.34"},"Louletano":{"n":["Alejandro, NAVARRO MARQUES","Jose Manuel, PRIEGO GUZMAN","Javier, RIVAS GALLEGO","Fernando, ROLDAN CABEZA"],"t":[["26.25","54.40"],["28.84","1:01.49"],["24.15","52.92"],["23.08","48.95"]],"tot":"3:37.76"},"Famalicão":{"n":["Francisco Araujo, SILVA","Leonardo Freitas, FERNANDES","Rodrigo Ferreira, PEREIRA","Gabriel Moreira, SANTOS"],"t":[["25.57","53.11"],["30.03","1:04.37"],["24.34","53.04"],["24.57","51.06"]],"tot":"3:41.58"},"Louzan Natação":{"n":["Ricardo Matias, SANTOS","Gabriel Jose, LOPES","Tomas Carvalho, SANTOS","Alexandre, DZYAKANAU"],"t":[["26.58","54.49"],["27.51","59.30"],["26.08","57.12"],["24.62","51.61"]],"tot":"3:42.52"},"Galitos":{"n":["Pedro Pereira, ALMEIDA","Joao Carvalho, RODRIGUES","Tiago Lopes, BRANDAO","Diogo Miguel, SILVA"],"t":[["26.61","55.02"],["28.88","1:01.77"],["24.88","55.25"],["24.05","50.60"]],"tot":"3:42.64"},"Braga":{"n":["Diogo Alexandre, OLIVEIRA","Jose Paulo, LOPES","Filipe Manso, LARANJO","Matheus Costa, FAUSTINO"],"t":[["27.75","57.20"],["28.33","1:01.00"],["25.36","54.19"],["24.20","50.25"]],"tot":"3:42.64"},"Sporting":{"n":["Leonardo Conceicao, REIS","Rodrigo Martins, CHOCAS","Kaio Araujo, FAFTINE","Pedro Bethlem, TIGRE"],"t":[["27.31","56.53"],["29.10","1:02.42"],["25.07","53.82"],["23.64","49.87"]],"tot":"3:42.64"},"Clube Náutico de Leiria":{"n":["Mikhael, ONUTSKYY","Joao Gabriel, ANICETO","Francisco Ribeiro, VIEIRA","Rodolfo Junior, ALECRIM"],"t":[["26.87","55.50"],["30.05","1:00.76"],["28.57","57.80"],["23.55","49.15"]],"tot":"3:43.21"},"Naval do Funchal":{"n":["Pedro Miguel, PITA","Jean Louis, ROJAS","Joao Luis, RODRIGUES","Ivan, GIOVANNONI"],"t":[["25.81","53.73"],["29.49","1:04.04"],["25.25","55.12"],["24.37","50.53"]],"tot":"3:43.42"},"Belenenses":{"n":["David, ZIEMANN","Rodrigo Almeida, CABRITO","Bernardo Jorge, SIMOES","Tomas Augusto, REIS"],"t":[["26.85","56.68"],["29.51","1:03.38"],["25.37","54.06"],["24.50","50.69"]],"tot":"3:44.81"},"Gesloures":{"n":["Joao Peres, COSTA","Andre Tavares, GRENHO","Andre, HUANG","Afonso Amaro, SANTOS"],"t":[["26.56","55.71"],["28.53","1:01.34"],["25.63","56.73"],["24.56","51.85"]],"tot":"3:45.63"},"Palmela":{"n":["Andre Azevedo, BARAONA","Diogo Garcez, MATEUS","Rodrigo Beja, LOPES","Miguel Loucao, CAXARIA"],"t":[["27.23","57.25"],["29.52","1:04.38"],["25.96","56.63"],["24.87","52.18"]],"tot":"3:50.44"},"Clube Natação Maia":{"n":["Miguel Almeida, BISPO","Francisco Manuel, ZENZA","Francisco Santiago, MARTINS","Martim Cunha, MACEDO"],"t":[["28.65","1:00.03"],["29.58","1:03.51"],["26.77","59.13"],["25.64","53.40"]],"tot":"3:56.07"}}}};
+
+function _nomeCurto(s){
+  const [a,b]=String(s).split(',');
+  const tc=x=>x.trim().toLowerCase().replace(/(^|\s)\S/g,m=>m.toUpperCase());
+  return b ? tc(a.trim().split(/\s+/)[0])+' '+tc(b) : tc(a);
+}
+function _detalheEstafeta(g, prova, clube){
+  const insc = prova.inscricoes.find(i=>i.clube===clube);
+  let n = insc && insc.nadadoresEstafeta ? insc.nadadoresEstafeta.filter(Boolean) : [];
+  let t = insc && insc.parciais ? insc.parciais : null;
+  const x = ESTAF_D1[g] && ESTAF_D1[g][prova.id] && ESTAF_D1[g][prova.id][clube];
+  if(n.length<4 && x){ n=x.n; t=x.t; }
+  return n.length ? {n, t:t||[]} : null;
+}
+
+function iniciarMeuClube(){
+  const todos = [...new Set([...(DATA.feminino.clubes||[]), ...(DATA.masculino.clubes||[])])].sort((a,b)=>a.localeCompare(b,'pt'));
+  const sel = document.getElementById('meuClubeSel');
+  sel.innerHTML = '<option value="">O meu clube</option>' + todos.map(c=>`<option value="${c}">${c}</option>`).join('');
+  let guardado = null;
+  try{ guardado = localStorage.getItem('swimmin_nc1_clube'); }catch(e){}
+  try{
+    const q = new URLSearchParams(location.search).get('clube');
+    if(q){ const n=_normNome(q); const m=todos.find(c=>_normNome(c)===n || _normNome(_curto(c))===n); if(m) guardado=m; }
+  }catch(e){}
+  if(guardado && todos.includes(guardado)){ MEU_CLUBE=guardado; sel.value=guardado; }
+}
+function escolherMeuClube(v){
+  MEU_CLUBE = v||null; CLUBE_COMPARAR=null;
+  try{ if(v) localStorage.setItem('swimmin_nc1_clube',v); else localStorage.removeItem('swimmin_nc1_clube'); }catch(e){}
+  renderTabelaClassificacao();
+  if(v){ const el=document.getElementById('cardMeuClube'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
+}
+function escolherComparar(v){ CLUBE_COMPARAR = v||null; renderMeuClube(); }
+
+// pontos acumulados por prova: previsto (tempos de inscrição, todas as provas) e real (só provas validadas)
+function _seriesClube(d, clube){
+  const provas = d.provas.slice().sort((a,b)=>a.ordem-b.ordem);
+  let ap=0, ar=0; const prev=[0], real=[0];
+  provas.forEach(pr=>{
+    const e = classificarPrevisto(pr).find(l=>l.clube===clube);
+    ap += e ? e.pontos : 0; prev.push(ap);
+    if(pr.validado && classificarFinal(pr)){
+      const r = classificarFinal(pr).find(l=>l.clube===clube);
+      ar += r ? r.pontos : 0; real.push(ar);
+    } else real.push(null);
+  });
+  return {provas, prev, real};
+}
+
+function _graficoClube(d, clube, outro){
+  const S = _seriesClube(d, clube), O = outro ? _seriesClube(d, outro) : null;
+  const n = S.provas.length;
+  const W=800, H=280, L=40, R=14, T=14, B=34;
+  const maxY = Math.max(...S.prev, ...S.real.filter(x=>x!=null), ...(O?[...O.prev,...O.real.filter(x=>x!=null)]:[0]), 10);
+  const yTop = Math.ceil(maxY/20)*20;
+  const x = i => L + (W-L-R)*i/n;
+  const y = v => T + (H-T-B)*(1-v/yTop);
+  const cor = _corLinha(clube);
+  let s = '';
+  for(let g=0; g<=yTop; g+=20){ s += `<line x1="${L}" x2="${W-R}" y1="${y(g)}" y2="${y(g)}" stroke="var(--text-dim)" stroke-opacity=".18"/><text x="${L-6}" y="${y(g)+3}" font-size="12" text-anchor="end" fill="var(--text-dim)">${g}</text>`; }
+  S.provas.forEach((pr,i)=>{ s += `<text x="${x(i+1)}" y="${H-14}" font-size="11" text-anchor="middle" fill="var(--text-dim)">${pr.sigla||''}</text>`; });
+  // dia 1 / dia 2: separa a meio (sessões 1-2 sábado)
+  const nReal = S.real.reduce((m,v,i)=> v!=null? i : m, 0);
+  // área entre previsto e real
+  if(nReal>0){
+    let pts = [], pts2=[];
+    for(let i=0;i<=nReal;i++){ if(S.real[i]==null) continue; pts.push(`${x(i)},${y(S.prev[i])}`); pts2.unshift(`${x(i)},${y(S.real[i])}`); }
+    const dif = S.real[nReal]-S.prev[nReal];
+    s += `<polygon points="${pts.concat(pts2).join(' ')}" fill="${dif>=0?'#27ae60':'#e74c3c'}" fill-opacity=".16"/>`;
+  }
+  if(O){
+    const co=_corLinha(outro);
+    s += `<polyline fill="none" stroke="${co}" stroke-width="1.5" stroke-dasharray="4 4" stroke-opacity=".55" points="${O.prev.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`;
+    const pr = O.real.map((v,i)=> v==null?null:x(i)+','+y(v)).filter(Boolean);
+    if(pr.length>1) s += `<polyline fill="none" stroke="${co}" stroke-width="2" stroke-opacity=".8" points="${pr.join(' ')}"/>`;
+  }
+  s += `<polyline fill="none" stroke="${cor}" stroke-width="2" stroke-dasharray="6 5" stroke-opacity=".75" points="${S.prev.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`;
+  const real = S.real.map((v,i)=> v==null?null:x(i)+','+y(v)).filter(Boolean);
+  if(real.length>1) s += `<polyline fill="none" stroke="${cor}" stroke-width="3.5" stroke-linejoin="round" points="${real.join(' ')}"/>`;
+  S.real.forEach((v,i)=>{ if(v!=null && i>0) s += `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${cor}"/>`; });
+  if(nReal>0) s += `<text x="${Math.min(x(nReal)+6, W-R-30)}" y="${y(S.real[nReal])-8}" font-size="14" font-weight="700" fill="${cor}">${S.real[nReal]}</text>`;
+  s += `<text x="${W-R}" y="${y(S.prev[n])-8}" font-size="12" text-anchor="end" fill="var(--text-dim)">previsto por inscrição: ${S.prev[n]}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%; min-width:720px; display:block;">${s}</svg>`;
+}
+
+function renderMeuClube(){
+  const el = document.getElementById('cardMeuClube');
+  if(!el) return;
+  if(!MEU_CLUBE){ el.style.display='none'; el.innerHTML=''; return; }
+  const d = DATA[genero], clube = MEU_CLUBE;
+  const generoTxt = genero==='feminino' ? 'feminino' : 'masculino';
+  el.style.display='block';
+  if(!d.clubes.includes(clube)){
+    el.innerHTML = `<div class="panel-title"><h3>${clube}</h3></div><p class="small">Não tem equipa ${generoTxt} na 1.ª Divisão. Muda de género em cima para ver a outra equipa.</p>`;
+    return;
+  }
+  const provas = d.provas.slice().sort((a,b)=>a.ordem-b.ordem);
+  const validadas = provas.filter(p=>p.validado && classificarFinal(p));
+  const {pontos, contagemPosicoes} = calcularPontosEDesempate(d, validadas);
+  const ranking = ordenarComDesempate(d.clubes, pontos, contagemPosicoes);
+  const pos = ranking.indexOf(clube)+1, N = d.clubes.length;
+  const acima = ranking[pos-2], abaixo = ranking[pos];
+  const linhaCorte = ranking[N-4]; // 13.º = último lugar seguro
+  const zona = pos > N-3;
+  let situ = '';
+  if(validadas.length===0) situ = 'Ainda sem provas nadadas.';
+  else {
+    situ += acima ? `<b>${pontos[acima]-pontos[clube]}</b> pts do ${pos-1}.º (${_curto(acima)}). ` : 'Lidera. ';
+    situ += abaixo ? `<b>${pontos[clube]-pontos[abaixo]}</b> pts à frente do ${pos+1}.º (${_curto(abaixo)}). ` : '';
+    if(zona) situ += `<span style="color:#e74c3c;">A <b>${pontos[linhaCorte]-pontos[clube]}</b> pts de sair da zona de descida.</span>`;
+    else { const r = ranking[N-3]; situ += `A <b>${pontos[clube]-pontos[r]}</b> pts da zona de descida (${_curto(r)}).`; }
+  }
+  // totais previsto/real nas provas nadadas e previsto nas que faltam
+  let totReal=0, totPrevNad=0, totPrevFalta=0;
+  const linhas = provas.map(pr=>{
+    const prev = classificarPrevisto(pr);
+    const ePrev = prev.find(l=>l.clube===clube);
+    const fin = (pr.validado && classificarFinal(pr)) ? classificarFinal(pr) : null;
+    const eReal = fin ? fin.find(l=>l.clube===clube) : null;
+    if(fin){ totReal += eReal?eReal.pontos:0; totPrevNad += ePrev?ePrev.pontos:0; }
+    else totPrevFalta += ePrev?ePrev.pontos:0;
+    return {pr, prev, ePrev, fin, eReal};
+  });
+  const difTot = totReal - totPrevNad;
+  const _dif = s => Math.abs(s)<60 ? Math.abs(s).toFixed(2)+' s' : Math.abs(s).toFixed(1)+' s';
+  const linhasHtml = linhas.map(({pr,prev,ePrev,fin,eReal})=>{
+    const relay = !!pr.estafeta || _ehEstafeta(pr);
+    let nad = '';
+    const insc = pr.inscricoes.find(i=>i.clube===clube);
+    if(relay){
+      const det = fin ? _detalheEstafeta(genero, pr, clube) : null;
+      nad = det ? det.n.map((nm,i)=>{
+        const t = det.t[i];
+        return `<div style="margin-bottom:2px;">${_nomeCurto(nm)}${t?` <span style="color:var(--text-dim); white-space:nowrap;">${t[0]} · <b style="color:var(--text);">${t[1]}</b></span>`:''}</div>`;
+      }).join('') : '—';
+    } else nad = _nomeCurto((eReal && eReal.nadador) || (insc && insc.nadador) || '');
+    const pp = ePrev ? `${ePrev.posicao??'—'}.º · ${ePrev.pontos}` : '—';
+    let real = '<span style="color:var(--text-dim);">por nadar</span>', dif = '', extra = '';
+    if(fin){
+      real = eReal ? (eReal.posicao ? `<b>${eReal.posicao}.º · ${eReal.pontos}</b>` : '<b>DSQ · 0</b>') : '—';
+      if(eReal && eReal.tempo!=null && ePrev && ePrev.tempo!=null){
+        const dt = eReal.tempo - ePrev.tempo;
+        extra = `<div class="small" style="font-size:11px; white-space:nowrap; color:${dt<0?'#27ae60':(dt>0?'#e74c3c':'var(--text-dim)')};">${formatTempo(eReal.tempo).replace(',','.')} (${dt<0?'−':'+'}${_dif(dt)})</div>`;
+      }
+      const dd = (eReal?eReal.pontos:0) - (ePrev?ePrev.pontos:0);
+      dif = `<span style="font-weight:700; color:${dd>0?'#27ae60':(dd<0?'#e74c3c':'var(--text-dim)')};">${_sinal(dd)}</span>`;
+    } else if(ePrev && ePrev.posicao){
+      const ord = prev.filter(l=>l.posicao).sort((a,b)=>a.posicao-b.posicao);
+      const i = ord.findIndex(l=>l.clube===clube);
+      const cima = ord.slice(Math.max(0,i-3), i), baixo = ord.slice(i+1, i+4);
+      const fa = (l,seta,cor) => `<div style="margin:1px 0;"><b style="color:${cor};">${seta}</b> ${l.posicao}.º ${_curto(l.clube)} <span style="color:var(--text-dim);">${_dif(l.tempo-ePrev.tempo).replace(' s','s')} (${l.pontos>ePrev.pontos?'+':(l.pontos<ePrev.pontos?'−':'')}${Math.abs(l.pontos-ePrev.pontos)} pts)</span></div>`;
+      extra = `<div class="small" style="font-size:11px; white-space:nowrap; text-align:left; display:inline-block; margin-top:4px; line-height:1.35;">${cima.map(l=>fa(l,'↑','#27ae60')).join('')}<div style="margin:1px 0; font-weight:800; color:var(--accent);">● ${ePrev.posicao}.º ${_curto(clube)}</div>${baixo.map(l=>fa(l,'↓','#e74c3c')).join('')}</div>`;
+    }
+    return `<tr><td>${pr.nome.replace('m ','m<br>')}</td><td style="font-size:12px;">${nad}</td><td class="num" style="white-space:nowrap; text-align:center;">${pp}</td><td style="text-align:center;">${real}${extra}</td><td class="num" style="text-align:center;">${dif}</td></tr>`;
+  }).join('');
+  const prevFin = (()=>{ const L = calcularSeries(d.clubes, d.provas); const u = L[clube][L[clube].length-1]; return u; })();
+  const outros = d.clubes.filter(c=>c!==clube);
+  if(CLUBE_COMPARAR && !outros.includes(CLUBE_COMPARAR)) CLUBE_COMPARAR=null;
+  el.innerHTML = `
+    <div class="panel-title">
+      <h3 style="display:flex; align-items:center; gap:12px; font-size:24px;">${LOGOS[clube]?`<img src="${LOGOS[clube]}" style="width:76px;height:76px;object-fit:contain;border-radius:8px;">`:''}${clube} · ${generoTxt}</h3>
+      <span class="close-x" title="Esconder" onclick="escolherMeuClube('')">X</span>
+    </div>
+    <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:baseline; margin:6px 0 10px;">
+      <div><span style="font-size:30px; font-weight:800; color:var(--accent);">${pos}.º</span> <span style="font-size:18px; font-weight:700;">${pontos[clube]} pts</span></div>
+      <div class="small" style="flex:1; min-width:220px; line-height:1.5;">${situ}</div>
+    </div>
+    <div class="small" style="margin-bottom:10px; line-height:1.5;">
+      Nas ${validadas.length} provas nadadas: <b>${totReal}</b> pts reais contra <b>${totPrevNad}</b> previstos
+      (<b style="color:${difTot>0?'#27ae60':(difTot<0?'#e74c3c':'var(--text-dim)')};">${_sinal(difTot)}</b>).
+      Previsto nas ${provas.length-validadas.length} que faltam: <b>${totPrevFalta}</b> pts.
+      Se as restantes correrem como inscritas: <b>${prevFin.posicaoGeral}.º</b> com ${prevFin.pontos} pts no final.
+    </div>
+    <div class="panel-title" style="margin-top:14px;"><h3 style="font-size:15px;">Pontos: previsto contra real</h3>
+      <span class="small"><label for="cmpSel">Comparar com </label><select id="cmpSel" onchange="escolherComparar(this.value)" style="appearance:none; -webkit-appearance:none; -moz-appearance:none; background-color:var(--bg1); background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236a8fa0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E&quot;); background-repeat:no-repeat; background-position:right 12px center; background-size:12px 8px; padding-right:32px; border:1px solid var(--line); color:var(--text); padding-top:5px; padding-bottom:5px; padding-left:12px; border-radius:999px; font-size:12px; max-width:160px;"><option value="">—</option>${outros.map(c=>`<option value="${c}" ${c===CLUBE_COMPARAR?'selected':''}>${c}</option>`).join('')}</select></span>
+    </div>
+    <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">${_graficoClube(d, clube, CLUBE_COMPARAR)}</div>
+    <p class="small" style="margin:4px 0 12px; color:var(--text-dim);">Linha tracejada: previsão por tempos de inscrição (cada clube nada o tempo inscrito). Linha cheia: pontos reais, provas já nadadas.${CLUBE_COMPARAR?` Cinzento/cor mais clara: ${_curto(CLUBE_COMPARAR)}.`:''}</p>
+    <div class="table-scroll"><table class="tmc" style="font-size:12px;">
+      <tr><th>Prova</th><th>Nadador</th><th style="text-align:center;">Previsto</th><th style="text-align:center;">Real / em jogo</th><th style="text-align:center;">±</th></tr>
+      ${linhasHtml}
+    </table></div>
+    <p class="small" style="margin-top:6px; color:var(--text-dim);">Previsto = posição e pontos pelo tempo de inscrição. Nas estafetas, nomes e tempos de 50 m / 100 m de cada nadador (do PDF oficial) depois de a prova ser nadada. Entre parênteses, a diferença para o tempo de inscrição (verde = mais rápido). Nas provas por nadar: os 3 clubes acima (↑) e os 3 abaixo (↓), com a diferença de tempo de inscrição e os pontos que se ganham ou perdem.</p>
+  `;
+}
+
+iniciarMeuClube();
 
 // ---------- LOGOS ----------
 // Logos fixos no código, geridos por mim (Claude), não pelo utilizador final.
@@ -1744,12 +1954,13 @@ async function importarResultados(){
       const seeding = seedingDaProva(g, prova);
       const series = Object.fromEntries(SERIES.map(k=>[k,[]]));
       let n = 0;
-      (it.r||[]).forEach(([clube, nad, tempoDig, dq])=>{
+      (it.r||[]).forEach(([clube, nad, tempoDig, dq, parc])=>{
         const insc = prova.inscricoes.find(i=>i.clube===clube);
         if(!insc){ linhas.push(`  ! ${etiqueta}: clube "${clube}" não está inscrito nesta prova — ignorado.`); return; }
         if(prova.estafeta){
           const nomes = Array.isArray(nad) ? nad : [];
           insc.nadadoresEstafeta = nomes;
+          if(Array.isArray(parc)) insc.parciais = parc;
           const conj = nomes.filter(Boolean).join(', ');
           if(conj) aplicarTrocaNadador(prova, clube, conj);
         } else if(nad && _normNome(nad)!==_normNome(insc.nadador)){
