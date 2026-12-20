@@ -1715,6 +1715,56 @@ function _detalheEstafeta(g, prova, clube){
   return n.length ? {n, t:t||[]} : null;
 }
 
+
+// ---- ranking previsto (só tempos de inscrição) e limites possíveis ----
+function _rankPrevisto(d, provas){
+  const pts={}, cont={}; d.clubes.forEach(c=>{pts[c]=0; cont[c]={};});
+  provas.forEach(pr=>{ classificarPrevisto(pr).forEach(e=>{
+    if(!(e.clube in pts)) return;
+    pts[e.clube]+=e.pontos||0;
+    if(e.posicao) cont[e.clube][e.posicao]=(cont[e.clube][e.posicao]||0)+1;
+  }); });
+  return {pts, rank: ordenarComDesempate(d.clubes, pts, cont)};
+}
+// melhor/pior lugar teóricos: o clube ganha todas / perde todas as provas que faltam e os outros
+// distribuem os pontos restantes da forma mais favorável (empates contam contra o clube)
+function _limitesClassificacao(pontos, clube, rem){
+  const TP=TABELA_PONTOS, N=TP.length, P=pontos[clube];
+  const outros=Object.keys(pontos).filter(c=>c!==clube), n=outros.length;
+  if(rem<=0){
+    const acima=outros.filter(c=>pontos[c]>=P).length; return {melhor:1+acima, pior:1+acima};
+  }
+  // melhor
+  const cMax=P+rem*TP[0];
+  const asc=TP.slice(1).sort((a,b)=>a-b), pre=[0]; asc.forEach(v=>pre.push(pre[pre.length-1]+v));
+  const caps=outros.map(c=>cMax-1-pontos[c]).sort((a,b)=>b-a);
+  let kBest=0;
+  for(let k=n;k>=0;k--){
+    const top=caps.slice(0,k); if(top.some(v=>v<0)) continue;
+    const a2=top.slice().sort((a,b)=>a-b); let s=0, ok=true;
+    for(let j=1;j<=k;j++){ s+=a2[j-1]; if(s<rem*pre[j]){ ok=false; break; } }
+    if(ok){ kBest=k; break; }
+  }
+  // pior
+  const cMin=P+rem*TP[N-1];
+  const desc=TP.slice(0,N-1), pre2=[0]; desc.forEach(v=>pre2.push(pre2[pre2.length-1]+v));
+  const needs=outros.map(c=>Math.max(0,cMin-pontos[c])).sort((a,b)=>a-b);
+  let kWorst=0;
+  for(let k=n;k>=0;k--){
+    const sel=needs.slice(0,k).sort((a,b)=>b-a); let s=0, ok=true;
+    for(let j=1;j<=k;j++){ s+=sel[j-1]; if(s>rem*pre2[j]){ ok=false; break; } }
+    if(ok){ kWorst=k; break; }
+  }
+  return {melhor:1+(n-kBest), pior:1+kWorst};
+}
+function _tile(label, big, sub, cor){
+  return `<div style="background:rgba(0,196,204,.08); border:1px solid var(--line); border-radius:12px; padding:8px 4px 7px; text-align:center; min-width:0; display:flex; flex-direction:column;">
+    <div style="flex:1; display:flex; align-items:center; justify-content:center; font-size:10px; letter-spacing:.6px; font-weight:700; color:var(--text-dim); text-transform:uppercase; line-height:1.2;">${label}</div>
+    <div style="font-family:'Bebas Neue',sans-serif; font-size:40px; line-height:1.05; letter-spacing:1px; color:${cor||'var(--text)'};">${big}</div>
+    ${sub===null?'':`<div style="font-size:11px; color:var(--text-dim); line-height:1.25; padding:0 2px; min-height:2.5em;">${sub||'&nbsp;'}</div>`}
+  </div>`;
+}
+
 function iniciarMeuClube(){
   const todos = [...new Set([...(DATA.feminino.clubes||[]), ...(DATA.masculino.clubes||[])])].sort((a,b)=>a.localeCompare(b,'pt'));
   const sel = document.getElementById('meuClubeSel');
@@ -1858,22 +1908,69 @@ function renderMeuClube(){
   }).join('');
   const prevFin = (()=>{ const L = calcularSeries(d.clubes, d.provas); const u = L[clube][L[clube].length-1]; return u; })();
   const outros = d.clubes.filter(c=>c!==clube);
+  const semProvas = validadas.length===0;
+  const pr0 = _rankPrevisto(d, validadas), prAll = _rankPrevisto(d, provas);
+  const posEsp = pr0.rank.indexOf(clube)+1, ptsEsp = pr0.pts[clube];
+  const posIni = prAll.rank.indexOf(clube)+1;
+  const lim = _limitesClassificacao(pontos, clube, provas.length-validadas.length);
+  const tol = 3, st = difTot>tol ? ['ACIMA','#27ae60'] : (difTot<-tol ? ['ABAIXO','#e74c3c'] : ['DENTRO','var(--text-dim)']);
+  const dZona = zona ? pontos[linhaCorte]-pontos[clube] : pontos[clube]-pontos[ranking[N-3]];
+  const nomeZ = zona ? _curto(linhaCorte) : _curto(ranking[N-3]);
+  const _corD = v => v>0?'#27ae60':(v<0?'#e74c3c':'var(--text-dim)');
+  const dLug = posEsp-pos;   // lugares acima (+) ou abaixo (−) do esperado
+  // pontos de cada nadador para a equipa (individuais + estafetas)
+  const _nk = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  const _np = n => ` <span style="font-weight:400; font-size:11px; color:var(--text-dim);">(${n})</span>`;
+  const porNad = {}; let ptsEstafSemNomes = 0;
+  const _add = (nome, campo, pts, prNome) => { const k=_nk(nome); const o = porNad[k] || (porNad[k]={nome, ind:0, est:0, nInd:0, nEst:0}); o[campo]+=pts; o[campo==='ind'?'nInd':'nEst']++; };
+  linhas.forEach(({pr,fin,eReal})=>{
+    if(!fin || !eReal) return;
+    const pts = eReal.pontos||0;
+    const insc = pr.inscricoes.find(i=>i.clube===clube);
+    if(pr.estafeta || _ehEstafeta(pr)){
+      const det = _detalheEstafeta(genero, pr, clube);
+      if(det && det.n.length) det.n.forEach(nm=>_add(nm,'est',pts,pr.nome)); else ptsEstafSemNomes += pts;
+    } else {
+      const nm = eReal.nadador || (insc && insc.nadador);
+      if(nm) _add(nm,'ind',pts,pr.nome);
+    }
+  });
+  const listaNad = Object.values(porNad).sort((a,b)=>(b.ind+b.est)-(a.ind+a.est) || b.ind-a.ind || a.nome.localeCompare(b.nome));
+  const nadHtml = listaNad.length ? `<div class="small" style="margin:12px 0 4px; font-weight:700; color:var(--text-dim); letter-spacing:.6px; text-transform:uppercase; font-size:10px;">Pontos por nadador</div>
+    <div class="table-scroll"><table class="tmc" style="font-size:12px;">
+      <tr><th>Nadador <span style="font-weight:400;">(provas)</span></th><th style="text-align:center;">Indiv.</th><th style="text-align:center;">Estaf.</th><th style="text-align:center;">Total</th></tr>
+      ${listaNad.map(o=>`<tr><td>${_nomeCurto(o.nome)}</td><td style="text-align:center;">${o.nInd?o.ind+_np(o.nInd):'·'}</td><td style="text-align:center;">${o.nEst?o.est+_np(o.nEst):'·'}</td><td style="text-align:center; font-weight:800;">${o.ind+o.est}${_np(o.nInd+o.nEst)}</td></tr>`).join('')}
+      ${ptsEstafSemNomes?`<tr><td colspan="4" class="small" style="color:var(--text-dim);">Estafetas sem nomes importados: ${ptsEstafSemNomes} pts</td></tr>`:''}
+    </table></div>
+    <p class="small" style="font-size:10.5px; color:var(--text-dim); margin:4px 0 10px; line-height:1.4;">Nas estafetas, os pontos da equipa contam para cada um dos 4 nadadores, por isso a coluna Total não soma os pontos do clube. Total do clube: ${pontos[clube]} pts.</p>` : '';
+  const mosaicos = [
+    _tile('Classif. atual', semProvas?'—':pos+'.º', null, 'var(--accent)'),
+    _tile('Classif. esperada', semProvas?'—':posEsp+'.º', null),
+    _tile('Real vs esperado', semProvas?'—':_sinal(dLug), null, semProvas?'':_corD(dLug)),
+    _tile('Pontos', pontos[clube], null, 'var(--accent)'),
+    _tile('Pontos previstos', ptsEsp, null),
+    _tile('Reais vs previstos', semProvas?'—':_sinal(difTot), null, semProvas?'':_corD(difTot)),
+    _tile('Para o class. acima', acima?pontos[acima]-pontos[clube]:'—', acima?`${_curto(acima)} (${pos-1}.º)`:'lidera'),
+    _tile('Para o class. abaixo', abaixo?pontos[clube]-pontos[abaixo]:'—', abaixo?`${_curto(abaixo)} (${pos+1}.º)`:'último'),
+    _tile(zona?'Para a manutenção':'Margem manutenção', zona?'−'+dZona:'+'+dZona, zona?`${nomeZ} (13.º)`:`${nomeZ} (14.º)`, zona?'#e74c3c':'#27ae60')
+  ].join('');
+  const finalTiles = [
+    _tile('Final prevista inicial', posIni+'.º', null),
+    _tile('Final prevista atual', prevFin.posicaoGeral+'.º', null, 'var(--accent)'),
+    _tile('Melhor possível', lim.melhor+'.º', null, '#27ae60'),
+    _tile('Pior possível', lim.pior+'.º', null, '#e74c3c')
+  ].join('');
   if(CLUBE_COMPARAR && !outros.includes(CLUBE_COMPARAR)) CLUBE_COMPARAR=null;
   el.innerHTML = `
     <div class="panel-title">
       <h3 style="display:flex; align-items:center; gap:12px; font-size:24px;">${LOGOS[clube]?`<img src="${LOGOS[clube]}" style="width:76px;height:76px;object-fit:contain;border-radius:8px;">`:''}${clube} · ${generoTxt}</h3>
       <span class="close-x" title="Esconder" onclick="escolherMeuClube('')">X</span>
     </div>
-    <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:baseline; margin:6px 0 10px;">
-      <div><span style="font-size:30px; font-weight:800; color:var(--accent);">${pos}.º</span> <span style="font-size:18px; font-weight:700;">${pontos[clube]} pts</span></div>
-      <div class="small" style="flex:1; min-width:220px; line-height:1.5;">${situ}</div>
-    </div>
-    <div class="small" style="margin-bottom:10px; line-height:1.5;">
-      Nas ${validadas.length} provas nadadas: <b>${totReal}</b> pts reais contra <b>${totPrevNad}</b> previstos
-      (<b style="color:${difTot>0?'#27ae60':(difTot<0?'#e74c3c':'var(--text-dim)')};">${_sinal(difTot)}</b>).
-      Previsto nas ${provas.length-validadas.length} que faltam: <b>${totPrevFalta}</b> pts.
-      Se as restantes correrem como inscritas: <b>${prevFin.posicaoGeral}.º</b> com ${prevFin.pontos} pts no final.
-    </div>
+    <div style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:8px 0;">${mosaicos}</div>
+    <div class="small" style="margin:10px 0 4px; font-weight:700; color:var(--text-dim); letter-spacing:.6px; text-transform:uppercase; font-size:10px;">Final do Nacional (${provas.length-validadas.length} provas por nadar)</div>
+    <div style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-bottom:6px;">${finalTiles.replace(/font-size:40px/g,'font-size:32px')}</div>
+    <p class="small" style="font-size:10.5px; color:var(--text-dim); margin:4px 0 10px; line-height:1.4;">Previsto = pontos baseados no tempo de inscrição.</p>
+    ${nadHtml}
     <div class="panel-title" style="margin-top:14px;"><h3 style="font-size:15px;">Pontos: previsto contra real</h3>
       <span class="small"><label for="cmpSel">Comparar com </label><select id="cmpSel" onchange="escolherComparar(this.value)" style="appearance:none; -webkit-appearance:none; -moz-appearance:none; background-color:var(--bg1); background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236a8fa0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E&quot;); background-repeat:no-repeat; background-position:right 12px center; background-size:12px 8px; padding-right:32px; border:1px solid var(--line); color:var(--text); padding-top:5px; padding-bottom:5px; padding-left:12px; border-radius:999px; font-size:12px; max-width:160px;"><option value="">—</option>${outros.map(c=>`<option value="${c}" ${c===CLUBE_COMPARAR?'selected':''}>${c}</option>`).join('')}</select></span>
     </div>
