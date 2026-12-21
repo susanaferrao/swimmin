@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.swimmin.app",
+      "sha256_cert_fingerprints": [
+        "52:D8:F2:9C:E7:0E:03:85:B1:54:88:4B:19:40:04:F3:3F:DA:2F:25:51:A5:BA:16:76:1E:F3:2B:7B:9B:44:04"
+      ]
+    }
+  }
+]
