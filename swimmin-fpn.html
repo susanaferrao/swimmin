@@ -11,43 +11,13 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
-<link rel="manifest" id="manifest-link">
+<link rel="manifest" href="/manifest.json">
 <script>
 /* ===== NACIONAL DE CLUBES — INTERRUPTOR =====
    true = botões abrem as páginas. false = bloqueados (10 cliques seguidos num botão abrem-no, só para teste). */
 var NACIONAL_CLUBES_DESBLOQUEADO = true;
 </script>
-<script>
-(function() {
-  var manifest = {
-    "name": "SwimMin",
-    "short_name": "SwimMin",
-    "description": "Mínimos FPN de natação",
-    "start_url": ".",
-    "display": "standalone",
-    "background_color": "#001f3a",
-    "theme_color": "#003d6b",
-    "orientation": "portrait",
-    "icons": [
-      {
-        "src": "./icon-192.png",
-        "sizes": "192x192",
-        "type": "image/png",
-        "purpose": "any"
-      },
-      {
-        "src": "./icon-512.png",
-        "sizes": "512x512",
-        "type": "image/png",
-        "purpose": "any"
-      }
-    ]
-  };
-  var blob = new Blob([JSON.stringify(manifest)], {type: 'application/manifest+json'});
-  var url = URL.createObjectURL(blob);
-  document.getElementById('manifest-link').href = url;
-})();
-</script>
+
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-HBVBLT12D1"></script>
 <script>
@@ -2633,6 +2603,7 @@ html.light-mode .header::before, html.light-mode .header::after {
     <div id="auth-user-email" style="font-size:13px;color:#003d6b;font-weight:600;margin-bottom:12px;word-break:break-all;"></div>
     <div id="sync-status" style="font-size:12px;min-height:16px;margin-bottom:8px;color:#27ae60;"></div>
     <button id="btn-logout" style="width:100%;padding:9px;border-radius:9px;border:1.5px solid #e0edf5;background:#f4f8fb;color:#1a3a4a;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">Terminar sessão</button>
+    <button onclick="eliminarContaSwimMin()" id="btn-delete-account" style="width:100%;margin-top:8px;padding:9px;border-radius:9px;border:1.5px solid #f3c9c9;background:transparent;color:#c0392b;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">Eliminar conta</button>
   </div>
 </div>
 <script>
@@ -5406,15 +5377,7 @@ function renderAtletaResultados(data, compId) {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    var swCode = [
-      'var CACHE="swimmin-v1";',
-      'self.addEventListener("install",function(e){self.skipWaiting();});',
-      'self.addEventListener("activate",function(e){e.waitUntil(self.clients.claim());});',
-      'self.addEventListener("fetch",function(e){e.respondWith(fetch(e.request).catch(function(){return caches.match(e.request);}));});'
-    ].join('\n');
-    var blob = new Blob([swCode], {type: 'application/javascript'});
-    var swUrl = URL.createObjectURL(blob);
-    navigator.serviceWorker.register(swUrl).catch(function(){});
+    navigator.serviceWorker.register('/sw.js').catch(function(){});
   });
 }
 
@@ -9228,6 +9191,63 @@ document.addEventListener('DOMContentLoaded', function() {
     _auth.signOut().then(function(){ showAuthToast('Sessão terminada.'); });
   };
 });
+
+// Eliminar conta (exigência Google Play): apaga dados na nuvem + conta Firebase
+window.eliminarContaSwimMin = function() {
+  var user = _auth.currentUser;
+  if (!user) { showAuthToast('Tens de iniciar sessão primeiro.', false); return; }
+  var old = document.getElementById('del-conta-ov'); if (old) old.remove();
+  var isLight = document.documentElement.classList.contains('light-mode');
+  var bg = isLight ? '#fff' : '#0d2233';
+  var tc = isLight ? '#1a3a4a' : '#e8f4ff';
+  var mc = isLight ? '#6b8fa8' : 'rgba(180,210,240,0.8)';
+  var ov = document.createElement('div');
+  ov.id = 'del-conta-ov';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:9100;display:flex;align-items:center;justify-content:center;';
+  ov.innerHTML =
+    '<div style="background:'+bg+';border-radius:18px;padding:26px 24px;max-width:340px;width:88%;box-shadow:0 8px 40px rgba(0,0,0,0.35);font-family:inherit;">'+
+      '<div style="font-size:17px;font-weight:700;color:#c0392b;margin-bottom:8px;">Eliminar conta</div>'+
+      '<div style="font-size:13px;color:'+mc+';line-height:1.6;margin-bottom:14px;">Vais apagar a tua conta SwimMin e todos os dados guardados na nuvem. Esta ação <strong>não pode ser desfeita</strong>. Os dados que estão só neste dispositivo não são apagados.</div>'+
+      '<div style="font-size:12px;font-weight:600;color:'+tc+';margin-bottom:6px;">Escreve a tua palavra-passe para confirmar</div>'+
+      '<input id="del-conta-pw" type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1.5px solid rgba(128,128,128,0.35);font-size:14px;margin-bottom:6px;font-family:inherit;">'+
+      '<div id="del-conta-msg" style="font-size:12px;color:#c0392b;min-height:16px;margin-bottom:10px;"></div>'+
+      '<div style="display:flex;gap:10px;">'+
+        '<button id="del-conta-cancel" style="flex:1;padding:12px;border-radius:10px;background:transparent;color:'+tc+';border:1.5px solid rgba(128,128,128,0.3);font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;">Cancelar</button>'+
+        '<button id="del-conta-ok" style="flex:1;padding:12px;border-radius:10px;background:#c0392b;color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;">Eliminar</button>'+
+      '</div>'+
+    '</div>';
+  document.body.appendChild(ov);
+  ov.addEventListener('click', function(e){ if (e.target === ov) ov.remove(); });
+  document.getElementById('del-conta-cancel').onclick = function(){ ov.remove(); };
+  document.getElementById('del-conta-ok').onclick = async function() {
+    var btn = this, msg = document.getElementById('del-conta-msg');
+    var pw = document.getElementById('del-conta-pw').value || '';
+    if (!pw) { msg.textContent = 'Escreve a palavra-passe.'; return; }
+    btn.disabled = true; btn.textContent = 'A eliminar...'; msg.textContent = '';
+    try {
+      var cred = firebase.auth.EmailAuthProvider.credential(user.email, pw);
+      await user.reauthenticateWithCredential(cred);
+      // 1) apagar dados na nuvem: users/{uid}/app/*
+      var col = _db.collection('users').doc(user.uid).collection('app');
+      var snap = await col.get();
+      var batch = _db.batch();
+      snap.forEach(function(d){ batch.delete(d.ref); });
+      await batch.commit();
+      try { await _db.collection('users').doc(user.uid).delete(); } catch(e) {}
+      // 2) apagar a conta
+      await user.delete();
+      ov.remove();
+      showAuthToast('Conta eliminada.');
+    } catch (e) {
+      btn.disabled = false; btn.textContent = 'Eliminar';
+      var m = (e.code==='auth/wrong-password'||e.code==='auth/invalid-credential') ? 'Palavra-passe incorreta.' :
+              e.code==='auth/too-many-requests' ? 'Demasiadas tentativas. Tenta mais tarde.' :
+              e.code==='permission-denied' ? 'Sem permissão para apagar os dados. Contacta info@swimmin.pt.' :
+              'Erro: ' + (e.message || e);
+      msg.textContent = m;
+    }
+  };
+};
 
 _auth.onAuthStateChanged( async (user) => {
   window.currentFirebaseUser = user || null;
